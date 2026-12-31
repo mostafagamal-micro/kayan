@@ -199,6 +199,7 @@ h1,h2,h3{margin:0;font-weight:800}
 .done .amount{font-size:40px;font-weight:800;color:var(--gold-soft);margin:6px 0}
 
 /* ===== toast ===== */
+.toast.slim{padding:10px 16px;font-size:15px;border-radius:14px}
 .toast{
   position:fixed;inset-inline:16px;z-index:90;pointer-events:none;
   background:#2B2420;border:1px solid #443A31;color:var(--text);border-radius:16px;
@@ -373,8 +374,8 @@ function toast(msg, ms=1800){
   const inFlow = !!document.querySelector('.flow');
   const pos = inFlow
     ? 'bottom:calc(196px + env(safe-area-inset-bottom));top:auto'
-    : 'top:calc(84px + env(safe-area-inset-top));bottom:auto';
-  root.innerHTML = '<div class="toast" style="' + pos + '">' + esc(msg) + '</div>';
+    : 'bottom:calc(14px + env(safe-area-inset-bottom));top:auto';
+  root.innerHTML = '<div class="toast' + (inFlow ? '' : ' slim') + '" style="' + pos + '">' + esc(msg) + '</div>';
   clearTimeout(window.__tt);
   window.__tt = setTimeout(() => root.innerHTML = '', ms);
 }
