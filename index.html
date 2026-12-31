@@ -283,6 +283,19 @@ details.extra .inner{padding-top:14px}
     <button class="btn primary" id="btn-add-oil" style="margin-top:16px">＋ زيت / مورد جديد</button>
   </section>
 
+  <!-- ===== BOTTLES ===== -->
+  <section class="screen hidden" id="s-bottles">
+    <button class="btn primary" id="btn-add-bottle" style="margin-bottom:14px"><svg class="ic"><use href="#i-plus"/></svg> زجاجة جديدة</button>
+    <div class="list" id="bottles-list"></div>
+  </section>
+
+  <!-- ===== DISTRIBUTORS ===== -->
+  <section class="screen hidden" id="s-dist">
+    <div class="section-title"><h2>أمانة عندهم</h2><span class="pill" id="dist-total">0</span></div>
+    <button class="btn primary" id="btn-add-dist" style="margin-bottom:14px"><svg class="ic"><use href="#i-plus"/></svg> موزع جديد</button>
+    <div class="list" id="dist-list"></div>
+  </section>
+
   <!-- ===== BACKUP ===== -->
   <section class="screen hidden" id="s-backup">
     <div class="section-title"><h2>نسخة احتياطية</h2></div>
@@ -310,6 +323,12 @@ details.extra .inner{padding-top:14px}
       <button class="row" data-nav="s-oils">
         <div class="main"><div class="t">الزيوت والموردين</div><div class="s">أسعار الكيلو</div></div>
         <span class="pill" id="more-oils">0</span><span class="chev">‹</span></button>
+      <button class="row" data-nav="s-dist">
+        <div class="main"><div class="t">الموزعين</div><div class="s">أرقام وواتساب وأمانة</div></div>
+        <span class="pill" id="more-dist">0</span><span class="chev">‹</span></button>
+      <button class="row" data-nav="s-bottles">
+        <div class="main"><div class="t">الأزاز</div><div class="s">السعر والكمية</div></div>
+        <span class="pill" id="more-bottles">0</span><span class="chev">‹</span></button>
       <button class="row" data-nav="s-backup">
         <div class="main"><div class="t">نسخة احتياطية</div><div class="s">احفظ بياناتك</div></div>
         <span class="chev">‹</span></button>
@@ -328,7 +347,7 @@ details.extra .inner{padding-top:14px}
    كيان — إدارة براند عطور. كل البيانات على الجهاز (localStorage).
    ============================================================ */
 const KEY = 'kayan_brand_v1';
-const DEF = {v:1, items:[], sales:[], debts:[], oils:[], cashAdj:[], opening:0, lastBackup:null};
+const DEF = {v:1, items:[], sales:[], debts:[], oils:[], bottles:[], distributors:[], ratios:[], cashAdj:[], opening:0, lastBackup:null};
 
 let DB = load();
 
@@ -355,7 +374,7 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;'
 const itemById = id => DB.items.find(i => i.id === id);
 const openDebts = () => DB.debts.filter(d => n(d.amount) > 0.001);
 const debtsTotal = () => openDebts().reduce((a,d) => a + n(d.amount), 0);
-const stockValue = () => DB.items.reduce((a,i) => a + n(i.qty) * n(i.cost), 0);
+const stockValue = () => DB.items.reduce((a,i) => a + n(i.qty) * realCost(i), 0);
 const cashBox = () => {
   const paid = DB.sales.reduce((a,s) => a + n(s.paidAmount), 0);
   const collected = DB.debts.reduce((a,d) => a + (d.payments||[]).reduce((x,p)=>x+n(p.amount),0), 0);
@@ -366,6 +385,8 @@ const monthSales = () => {
   const d = new Date(), y = d.getFullYear(), m = d.getMonth();
   return DB.sales.filter(s => { const t = new Date(s.ts); return t.getFullYear()===y && t.getMonth()===m; });
 };
+const bottleById = id => (DB.bottles||[]).find(b => b.id === id);
+const realCost = it => n(it.cost) + (bottleById(it.bottleId) ? n(bottleById(it.bottleId).price) : 0);
 const lowItems = () => DB.items.filter(i => n(i.qty) <= (i.lowAt ?? 3)).sort((a,b) => n(a.qty) - n(b.qty));
 
 /* ---------- واجهة عامة ---------- */
@@ -380,7 +401,8 @@ function toast(msg, ms=1800){
   window.__tt = setTimeout(() => root.innerHTML = '', ms);
 }
 let cur = 's-home';
-const TITLES = {'s-more':'المزيد','s-items':'الأصناف','s-debts':'المديونيات','s-oils':'الزيوت والموردين','s-backup':'نسخة احتياطية'};
+const TITLES = {'s-more':'المزيد','s-items':'الأصناف','s-debts':'المديونيات','s-oils':'الزيوت والموردين',
+  's-backup':'نسخة احتياطية','s-bottles':'الأزاب','s-dist':'الموزعين'};
 
 function renderTopbar(){
   const el = document.getElementById('topbar');
@@ -405,7 +427,7 @@ function setScreen(id){
   renderAll();
 }
 function renderAll(){
-  renderHome(); renderItems(); renderDebts(); renderOils(); renderBackupStats();
+  renderHome(); renderItems(); renderDebts(); renderOils(); renderBackupStats(); renderBottles(); renderDist();
 }
 
 /* ---------- الرئيسية ---------- */
@@ -451,6 +473,8 @@ function renderHome(){
   document.getElementById('more-items').textContent = DB.items.length;
   document.getElementById('more-debts').textContent = openDebts().length;
   document.getElementById('more-oils').textContent  = DB.oils.length;
+  document.getElementById('more-dist').textContent  = (DB.distributors||[]).length;
+  document.getElementById('more-bottles').textContent = (DB.bottles||[]).length;
 }
 
 /* ---------- الأصناف ---------- */
@@ -466,7 +490,7 @@ function renderItems(){
           <div class="av">${esc((i.name||'؟').trim().charAt(0))}</div>
           <div class="main">
             <div class="t">${esc(i.name)}</div>
-            <div class="s">${i.size?esc(i.size)+' · ':''}باقي ${fmt(i.qty)} · سعر ${egp(i.price)}</div>
+            <div class="s">${i.size?esc(i.size)+' · ':''}${i.conc?esc(i.conc)+'% · ':''}باقي ${fmt(i.qty)} · ${egp(i.price)}</div>
           </div>
           <span class="pill ${low?'low':'ok'}">${low?'قليل':'متاح'}</span>
         </button>`;
@@ -491,11 +515,35 @@ function renderOils(){
   document.getElementById('oils-count').textContent = DB.oils.length;
   document.getElementById('oils-list').innerHTML = DB.oils.length
     ? DB.oils.map(o => `<button class="row" data-oil="${o.id}">
-        <div class="main"><div class="t">${esc(o.type || 'زيت')}${o.conc?' · '+esc(o.conc):''}</div>
+        <div class="main"><div class="t">${esc(o.type || 'زيت')}${o.conc?' · '+esc(o.conc)+'%':''}</div>
         <div class="s">${esc(o.supplier || 'مورد')}</div></div>
         <span class="amt">${egp(o.pricePerKg)}<span style="font-size:13px;color:var(--muted);font-weight:500"> للكيلو</span></span>
         </button>`).join('')
     : '<div class="empty">ضيف الموردين وأسعار الزيوت هنا.</div>';
+}
+
+/* ---------- الأزاب ---------- */
+function renderBottles(){
+  const list = (DB.bottles||[]).slice().sort((a,b) => (a.type||'').localeCompare(b.type||'','ar'));
+  document.getElementById('bottles-list').innerHTML = list.length
+    ? list.map(b => `<button class="row" data-bottle="${b.id}">
+        <div class="main"><div class="t">${esc(b.type||'زجاجة')}${b.capacity?' · '+esc(b.capacity):''}</div>
+        <div class="s">باقي ${fmt(b.qty)} · سعر ${egp(b.price)}</div></div>
+        <span class="amt">${egp(n(b.qty)*n(b.price))}</span></button>`).join('')
+    : '<div class="empty">ضيف الأزاب وأسعارها، وهتتحسب في تكلفة كل صنف.</div>';
+}
+
+/* ---------- الموزعين ---------- */
+function renderDist(){
+  const list = DB.distributors || [];
+  const total = list.reduce((a,d) => a + n(d.consignment), 0);
+  document.getElementById('dist-total').textContent = egp(total);
+  document.getElementById('dist-list').innerHTML = list.length
+    ? list.map(d => `<button class="row" data-dist="${d.id}">
+        <div class="main"><div class="t">${esc(d.name||'موزع')}</div>
+        <div class="s">${esc(d.region||'')}${d.region&&d.phone?' · ':''}${esc(d.phone||'')}</div></div>
+        ${n(d.consignment)>0?`<span class="amt">${egp(d.consignment)}</span>`:''}</button>`).join('')
+    : '<div class="empty">ضيف الموزعين وأرقامهم، وتابع الأمانة اللي معاهم.</div>';
 }
 
 /* ---------- نسخة ---------- */
@@ -533,7 +581,6 @@ const $ = id => document.getElementById(id);
 
 const SIZES = ['30 مل','50 مل','100 مل'];
 const OIL_TYPES = ['عود','مسك','موكا','صندل','عنبر','ياسمين','روز'];
-const CONCS = ['10%','20%','30%','50%','100%'];
 
 function chipRow(name, opts, sel){
   return `<div class="chips" data-chips="${name}">` + opts.map(o =>
@@ -548,6 +595,30 @@ function bindChips(root, name, def){
     b.classList.add('on'); val = b.dataset.val;
   });
   return () => val;
+}
+function ratioBlock(id, val){
+  const saved = (DB.ratios||[]);
+  return `<input id="${id}" type="number" inputmode="decimal" placeholder="اكتب النسبة" value="${val!==''&&val!=null?esc(String(val)):''}">
+    ${saved.length ? `<div class="hint">نسبي:</div><div class="chips" data-ratiofill>${saved.map(r=>`<button type="button" class="chip" data-val="${esc(r)}">${esc(r)}%</button>`).join('')}</div>` : ''}`;
+}
+function bindRatioFill(root, inputId){
+  const box = root.querySelector('[data-ratiofill]');
+  if(!box) return;
+  box.querySelectorAll('.chip').forEach(b => b.onclick = () => { $(inputId).value = b.dataset.val; });
+}
+function saveRatio(v){
+  const num = String(v||'').replace(/[^0-9.]/g,'');
+  if(!num || n(num) <= 0) return;
+  DB.ratios = DB.ratios || [];
+  if(!DB.ratios.includes(num)) { DB.ratios.push(num); DB.ratios.sort((a,b)=>n(a)-n(b)); }
+}
+function bottleChips(it){
+  if(!(DB.bottles||[]).length) return `<div class="note" style="margin-bottom:14px">تقدر تضيف الأزاب وأسعارها من «المزيد → الأزاب» وتدخل في التكلفة الحقيقية.</div>`;
+  const cur = it && it.bottleId ? it.bottleId : '';
+  return `<div class="field"><label>الزجاجة</label><div class="chips" data-chips="bottle">
+    <button type="button" class="chip ${cur?'':'on'}" data-val="">من غير</button>
+    ${DB.bottles.map(b => `<button type="button" class="chip ${cur===b.id?'on':''}" data-val="${b.id}">${esc(b.type||'زجاجة')} ${esc(b.capacity||'')} · ${fmt(b.price)}</button>`).join('')}
+  </div></div>`;
 }
 function stepperBlock(val){
   return `<div class="stepper sm" data-stepper>
@@ -643,6 +714,8 @@ function commitSale(itemId, qty, isCash, customer){
   const sale = {id:uid(), ts:new Date().toISOString(), itemId, name:it.name, size:it.size||'',
                 qty, price:n(it.price), total, paidAmount: isCash ? total : 0, customer: customer || null};
   it.qty = n(it.qty) - qty;
+  const bt = bottleById(it.bottleId);
+  if(bt) bt.qty = Math.max(0, n(bt.qty) - qty);
   DB.sales.push(sale);
   if(!isCash){
     const ex = DB.debts.find(d => d.customer === customer && n(d.amount) > 0);
@@ -686,6 +759,9 @@ function flowNewItem(){
       <div class="field"><label>تكلفة الشراء</label>
         <input id="f-cost" type="number" inputmode="decimal" placeholder="0"></div>
     </div>
+    <div class="field"><label>نسبة التركيز %</label>${ratioBlock('f-conc','')}
+      <div class="hint">اكتب النسبة اللي ظبطتها، وهتتحفظ في «نسبي» تختارها بعدين بضغطة.</div></div>
+    ${bottleChips(null)}
     <div class="field"><label>الكمية اللي معاك</label>${stepperBlock(1)}</div>
     <details class="extra"><summary>تفاصيل إضافية (اختياري)</summary>
       <div class="inner">
@@ -699,13 +775,17 @@ function flowNewItem(){
   `, `<button class="btn primary" id="f-save">احفظ الصنف</button>`);
   setTimeout(()=>$('f-name').focus(), 250);
   const size = bindChips(flowRoot, 'size', '100 مل');
+  bindRatioFill(flowRoot, 'f-conc');
+  const bottlePick = bindChips(flowRoot, 'bottle', '');
   const qty = bindStepper(flowRoot, false);
   $('f-save').onclick = () => {
     const name = ($('f-name').value || '').trim();
     if(!name) return toast('اكتب اسم العطر');
-    const it = {id:uid(), name, size:size(),
+    const concVal = ($('f-conc').value||'').trim();
+    saveRatio(concVal);
+    const it = {id:uid(), name, size:size(), conc:concVal,
       cost:n($('f-cost').value), price:n($('f-price').value),
-      qty:qty(), lowAt: n($('f-low').value) || 3, createdAt:new Date().toISOString()};
+      bottleId: bottlePick(), qty:qty(), lowAt: n($('f-low').value) || 3, createdAt:new Date().toISOString()};
     DB.items.push(it);
     const paid = n($('f-paid').value);
     if(paid > 0) DB.cashAdj.push({id:uid(), ts:new Date().toISOString(), amount:paid, why:'بضاعة: '+name});
@@ -717,7 +797,8 @@ function flowNewItem(){
 function flowItem(id){
   const it = itemById(id); if(!it) return;
   const low = n(it.qty) <= (it.lowAt ?? 3);
-  const profit = n(it.price) - n(it.cost);
+  const b = bottleById(it.bottleId);
+  const profit = n(it.price) - realCost(it);
   openFlow(it.name, `
     <div class="pick" style="margin-bottom:14px">
       <div class="av">${esc((it.name||'؟').trim().charAt(0))}</div>
@@ -728,8 +809,11 @@ function flowItem(id){
     <div class="stat-line"><span class="k">الباقي</span><span class="v">${fmt(it.qty)} قطعة</span></div>
     <div class="stat-line"><span class="k">سعر البيع</span><span class="v">${egp(it.price)}</span></div>
     <div class="stat-line"><span class="k">تكلفة الشراء</span><span class="v">${egp(it.cost)}</span></div>
+    ${b?`<div class="stat-line"><span class="k">الزجاجة (${esc(b.type||'زجاجة')} ${esc(b.capacity||'')})</span><span class="v">${egp(b.price)}</span></div>`:''}
+    <div class="stat-line"><span class="k">التكلفة الحقيقية</span><span class="v">${egp(realCost(it))}</span></div>
+    <div class="stat-line"><span class="k">نسبة التركيز</span><span class="v">${it.conc?esc(it.conc)+'%':'—'}</span></div>
     <div class="stat-line"><span class="k">مكسب القطعة</span><span class="v" style="color:${profit>=0?'#84D3AC':'#EDA093'}">${egp(profit)}</span></div>
-    <div class="stat-line"><span class="k">قيمة اللي معاك منه</span><span class="v">${egp(n(it.qty)*n(it.cost))}</span></div>
+    <div class="stat-line"><span class="k">قيمة اللي معاك منه</span><span class="v">${egp(n(it.qty)*realCost(it))}</span></div>
     <div style="height:18px"></div>
     <button class="btn primary" id="i-restock">＋ زوّد كمية</button>
     <div style="height:10px"></div>
@@ -780,6 +864,8 @@ function flowEditItem(id){
       <div class="field"><label>سعر البيع</label><input id="e-price" type="number" inputmode="decimal" value="${n(it.price)}"></div>
       <div class="field"><label>تكلفة الشراء</label><input id="e-cost" type="number" inputmode="decimal" value="${n(it.cost)}"></div>
     </div>
+    <div class="field"><label>نسبة التركيز %</label>${ratioBlock('e-conc', it.conc || '')}</div>
+    ${bottleChips(it)}
     <div class="field"><label>الباقي</label>${stepperBlock(n(it.qty))}</div>
     <details class="extra"><summary>تفاصيل إضافية</summary>
       <div class="inner">
@@ -789,12 +875,16 @@ function flowEditItem(id){
     </details>
   `, `<button class="btn primary" id="e-save">احفظ التعديل</button>`);
   const size = bindChips(flowRoot, 'size', it.size || '100 مل');
+  bindRatioFill(flowRoot, 'e-conc');
+  const bottlePick = bindChips(flowRoot, 'bottle', it.bottleId || '');
   const qty = bindStepper(flowRoot, false);
   $('e-save').onclick = () => {
     const name = ($('e-name').value||'').trim();
     if(!name) return toast('اكتب اسم العطر');
-    Object.assign(it, {name, size:size(), price:n($('e-price').value),
-      cost:n($('e-cost').value), qty:qty(), lowAt:n($('e-low').value) || 3});
+    const concVal = ($('e-conc').value||'').trim();
+    saveRatio(concVal);
+    Object.assign(it, {name, size:size(), conc:concVal, price:n($('e-price').value),
+      cost:n($('e-cost').value), bottleId:bottlePick(), qty:qty(), lowAt:n($('e-low').value) || 3});
     save(); closeFlow(); toast('اتحفظ ✓');
   };
 }
@@ -844,8 +934,7 @@ function flowOil(id){
   openFlow(o ? 'تعديل زيت' : 'زيت / مورد', `
     <div class="field"><label>نوع الزيت</label>
       ${chipRow('type', OIL_TYPES.concat(o && !OIL_TYPES.includes(o.type) ? [o.type] : []), o ? o.type : 'عود')}</div>
-    <div class="field"><label>نسبة التركيز</label>
-      ${chipRow('conc', CONCS, o ? (o.conc || '20%') : '20%')}</div>
+    <div class="field"><label>نسبة التركيز %</label>${ratioBlock('o-conc', o ? String(o.conc||'').replace('%','') : '')}</div>
     ${sups.length ? `<div class="field"><label>المورد</label>${chipRow('sup', sups, o ? o.supplier : sups[0])}</div>` : ''}
     <div class="field"><label>${sups.length ? 'أو اكتب مورد جديد' : 'المورد'}</label>
       <input id="o-sup" placeholder="اسم المورد" value="${o?esc(o.supplier||''):(sups[0]||'')}"></div>
@@ -854,7 +943,7 @@ function flowOil(id){
   `, `<button class="btn primary" id="o-save">${o?'احفظ':'ضيف'}</button>
       ${o?'<button class="btn danger small" id="o-del">حذف</button>':''}`);
   const type = bindChips(flowRoot, 'type', o ? o.type : 'عود');
-  const conc = bindChips(flowRoot, 'conc', o ? (o.conc || '20%') : '20%');
+  bindRatioFill(flowRoot, 'o-conc');
   if(sups.length){
     const supChip = bindChips(flowRoot, 'sup', o ? o.supplier : sups[0]);
     const box = flowRoot.querySelector('[data-chips="sup"]');
@@ -868,7 +957,9 @@ function flowOil(id){
   $('o-save').onclick = () => {
     const sup = ($('o-sup').value||'').trim();
     if(!sup && !type()) return toast('اكتب اسم المورد');
-    const data = {supplier:sup, type:type(), conc:conc(), pricePerKg:n($('o-price').value)};
+    const concVal = ($('o-conc').value||'').trim();
+    saveRatio(concVal);
+    const data = {supplier:sup, type:type(), conc:concVal, pricePerKg:n($('o-price').value)};
     if(o) Object.assign(o, data);
     else DB.oils.push(Object.assign({id:uid()}, data));
     save(); closeFlow(); toast('اتحفظ ✓');
@@ -903,6 +994,84 @@ function flowMoves(){
   openFlow('كل الحركات', mv.length
     ? mv.map(moveRow).join('')
     : '<div class="empty">لسه مفيش حركات</div>', '');
+}
+
+/* ---------- ٥.٧) زجاجة ---------- */
+const BOTTLE_TYPES = ['كلاسيك','فاخر','كريستال','سادة'];
+const CAPS = ['30 مل','50 مل','100 مل'];
+function flowBottle(id){
+  const b = id ? (DB.bottles||[]).find(x => x.id === id) : null;
+  openFlow(b ? 'تعديل زجاجة' : 'زجاجة جديدة', `
+    <div class="field"><label>نوع الزجاجة</label>${chipRow('btype', BOTTLE_TYPES, b ? (b.type||'كلاسيك') : 'كلاسيك')}</div>
+    <div class="field"><label>السعة</label>${chipRow('bcap', CAPS, b ? (b.capacity||'50 مل') : '50 مل')}</div>
+    <div class="field"><label>سعر الزجاجة</label>
+      <input id="b-price" type="number" inputmode="decimal" placeholder="0" value="${b?n(b.price):''}"></div>
+    <div class="field"><label>الكمية المتاحة</label>${stepperBlock(b ? n(b.qty) : 10)}</div>
+  `, `<button class="btn primary" id="b-save">${b?'احفظ':'ضيف'}</button>
+      ${b?'<button class="btn danger small" id="b-del">حذف</button>':''}`);
+  const type = bindChips(flowRoot, 'btype', b ? (b.type||'كلاسيك') : 'كلاسيك');
+  const cap = bindChips(flowRoot, 'bcap', b ? (b.capacity||'50 مل') : '50 مل');
+  const qty = bindStepper(flowRoot, false);
+  $('b-save').onclick = () => {
+    const data = {type:type(), capacity:cap(), price:n($('b-price').value), qty:qty()};
+    if(b) Object.assign(b, data); else (DB.bottles = DB.bottles||[]).push(Object.assign({id:uid()}, data));
+    save(); closeFlow(); toast('اتحفظ ✓');
+  };
+  if(b) $('b-del').onclick = () => {
+    if(!confirm('تحذف الزجاجة؟')) return;
+    DB.bottles = DB.bottles.filter(x => x.id !== b.id);
+    DB.items.forEach(i => { if(i.bottleId === b.id) i.bottleId = ''; });
+    save(); closeFlow(); toast('اتحذف');
+  };
+}
+
+/* ---------- ٥.٨) موزع ---------- */
+const REGIONS = ['الإسكندرية','القاهرة','الجيزة','الدلتا','الصعيد','أخرى'];
+function waNumber(phone){
+  let d = String(phone||'').replace(/\D/g,'');
+  if(!d) return '';
+  if(d.startsWith('00')) d = d.slice(2);
+  if(d.startsWith('0')) d = '20' + d.slice(1);
+  else if(!d.startsWith('20') && d.length <= 11) d = '20' + d;
+  return d;
+}
+function flowDist(id){
+  const d = id ? (DB.distributors||[]).find(x => x.id === id) : null;
+  openFlow(d ? d.name : 'موزع جديد', `
+    <div class="field"><label>الاسم</label>
+      <input id="d-name" placeholder="اسم الموزع" value="${d?esc(d.name||''):''}"></div>
+    <div class="field"><label>رقم الموبايل</label>
+      <input id="d-phone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx" value="${d?esc(d.phone||''):''}"></div>
+    <div class="field"><label>المنطقة</label>${chipRow('region', REGIONS, d ? (d.region||'الإسكندرية') : 'الإسكندرية')}</div>
+    <div class="field"><label>أمانة معاه (اختياري)</label>
+      <input id="d-cons" type="number" inputmode="decimal" placeholder="0" value="${d?n(d.consignment):''}">
+      <div class="hint">قيمة البضاعة اللي معاه أمانة.</div></div>
+    <div class="field"><label>ملاحظة (اختياري)</label>
+      <input id="d-note" placeholder="مثال: بياخد كل أسبوع" value="${d?esc(d.note||''):''}"></div>
+  `, `<button class="btn primary" id="d-save">${d?'احفظ':'ضيف'}</button>
+      ${d?'<button class="btn small" id="d-wa">افتح واتساب</button><button class="btn danger small" id="d-del">حذف</button>':''}`);
+  const region = bindChips(flowRoot, 'region', d ? (d.region||'الإسكندرية') : 'الإسكندرية');
+  setTimeout(()=>{ if(!d) $('d-name').focus(); }, 250);
+  $('d-save').onclick = () => {
+    const name = ($('d-name').value||'').trim();
+    if(!name) return toast('اكتب اسم الموزع');
+    const data = {name, phone:($('d-phone').value||'').trim(), region:region(),
+      consignment:n($('d-cons').value), note:($('d-note').value||'').trim()};
+    if(d) Object.assign(d, data); else (DB.distributors = DB.distributors||[]).push(Object.assign({id:uid()}, data));
+    save(); closeFlow(); toast('اتحفظ ✓');
+  };
+  if(d){
+    $('d-wa').onclick = () => {
+      const num = waNumber(d.phone);
+      if(!num) return toast('مفيش رقم مسجل');
+      window.open('https://wa.me/' + num, '_blank');
+    };
+    $('d-del').onclick = () => {
+      if(!confirm('تحذف الموزع؟')) return;
+      DB.distributors = DB.distributors.filter(x => x.id !== d.id);
+      save(); closeFlow(); toast('اتحذف');
+    };
+  }
 }
 
 /* ---------- ٦) مساعدة ---------- */
@@ -957,7 +1126,7 @@ function doImport(file){
 document.addEventListener('click', e => {
   const nav = e.target.closest('[data-nav]');
   if(nav) return setScreen(nav.dataset.nav);
-  const t = e.target.closest('[data-go],[data-item],[data-debt],[data-oil]');
+  const t = e.target.closest('[data-go],[data-item],[data-debt],[data-oil],[data-bottle],[data-dist]');
   if(!t) return;
   const g = t.dataset.go;
   if(g === 'sale') return flowSale();
@@ -968,10 +1137,14 @@ document.addEventListener('click', e => {
   if(t.dataset.item) return flowItem(t.dataset.item);
   if(t.dataset.debt) return flowDebt(t.dataset.debt);
   if(t.dataset.oil) return flowOil(t.dataset.oil);
+  if(t.dataset.bottle) return flowBottle(t.dataset.bottle);
+  if(t.dataset.dist) return flowDist(t.dataset.dist);
 });
 $('btn-new-item').onclick = () => flowNewItem();
 $('items-search').addEventListener('input', renderItems);
 $('btn-add-oil').onclick = () => flowOil(null);
+$('btn-add-bottle').onclick = () => flowBottle(null);
+$('btn-add-dist').onclick = () => flowDist(null);
 $('btn-export').onclick = doExport;
 $('btn-import').onclick = () => $('import-file').click();
 $('import-file').addEventListener('change', e => { if(e.target.files[0]) doImport(e.target.files[0]); e.target.value=''; });
