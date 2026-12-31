@@ -1,0 +1,16 @@
+{
+  "name": "كيان — إدارة البراند",
+  "short_name": "كيان",
+  "description": "إدارة مخزون ومبيعات ومديونيات براند كيان للعطور",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F0D0C",
+  "theme_color": "#0F0D0C",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
