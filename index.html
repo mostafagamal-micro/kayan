@@ -200,12 +200,12 @@ h1,h2,h3{margin:0;font-weight:800}
 
 /* ===== toast ===== */
 .toast{
-  position:fixed;inset-inline:20px;bottom:calc(112px + env(safe-area-inset-bottom));z-index:90;
+  position:fixed;inset-inline:16px;z-index:90;pointer-events:none;
   background:#2B2420;border:1px solid #443A31;color:var(--text);border-radius:16px;
   padding:14px 18px;font-size:17px;font-weight:600;text-align:center;
   box-shadow:0 18px 40px -18px #000;animation:tin .2s ease;
 }
-@keyframes tin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+@keyframes tin{from{transform:translateY(-10px);opacity:0}to{transform:none;opacity:1}}
 
 /* ===== misc ===== */
 .note{font-size:14px;color:#7C7268;line-height:1.6}
@@ -368,11 +368,13 @@ const monthSales = () => {
 const lowItems = () => DB.items.filter(i => n(i.qty) <= (i.lowAt ?? 3)).sort((a,b) => n(a.qty) - n(b.qty));
 
 /* ---------- واجهة عامة ---------- */
-function toast(msg, ms=2200){
+function toast(msg, ms=1800){
   const root = document.getElementById('toast-root');
   const inFlow = !!document.querySelector('.flow');
-  const pos = inFlow ? 'calc(20px + env(safe-area-inset-bottom))' : 'calc(112px + env(safe-area-inset-bottom))';
-  root.innerHTML = '<div class="toast" style="bottom:' + pos + '">' + esc(msg) + '</div>';
+  const pos = inFlow
+    ? 'bottom:calc(196px + env(safe-area-inset-bottom));top:auto'
+    : 'top:calc(84px + env(safe-area-inset-top));bottom:auto';
+  root.innerHTML = '<div class="toast" style="' + pos + '">' + esc(msg) + '</div>';
   clearTimeout(window.__tt);
   window.__tt = setTimeout(() => root.innerHTML = '', ms);
 }
@@ -517,6 +519,7 @@ function openFlow(head, body, foot, cls){
     <div class="flow-body ${cls||''}" id="flow-body">${body}</div>
     ${foot ? `<div class="flow-foot">${foot}</div>` : ''}
   </div>`;
+  document.getElementById('toast-root').innerHTML = '';
   document.getElementById('flow-back').onclick = closeFlow;
   document.body.style.overflow = 'hidden';
 }
@@ -595,8 +598,8 @@ function flowQty(itemId, qty){
       ${max <= 0 ? '<div class="note" style="text-align:center;margin-top:14px">الصنف ده خلص من المخزون</div>' : ''}
       ${max > 0 && max < 3 ? `<div class="note" style="text-align:center;margin-top:14px">فاضل ${fmt(max)} بس في المخزون</div>` : ''}
     `, `
-      <button class="btn primary" id="pay-cash">دفع كاش ${'·'} ${egp(q*n(it.price))}</button>
-      <button class="btn ghost" id="pay-credit">آجل (على الحساب)</button>
+      <button class="btn primary" id="pay-cash">تم البيع · كاش ${egp(q*n(it.price))}</button>
+      <button class="btn ghost" id="pay-credit">آجل — على الحساب</button>
     `, 'center');
     $('q-minus').onclick = () => { if(q > 1){ q--; draw(); } };
     $('q-plus').onclick  = () => { if(q < max){ q++; draw(); } else toast('ده كل اللي في المخزون'); };
