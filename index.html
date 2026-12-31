@@ -239,6 +239,14 @@ details.extra .inner{padding-top:14px}
       <button class="btn-hero secondary" data-go="newitem"><svg class="ic"><use href="#i-bottle"/></svg>صنف جديد</button>
     </div>
 
+    <button class="row first-run hidden" id="first-run" data-go="newitem" style="margin-top:16px;border-color:#4A3E2A;background:linear-gradient(150deg,#241E16,#1A1613)">
+      <div class="main">
+        <div class="t" style="color:var(--gold-soft)">ابدأ هنا 👋</div>
+        <div class="s">سجّل أول عطر عندك: الاسم، الحجم، سعر الشراء والبيع، والكمية.</div>
+      </div>
+      <svg class="ic" style="color:var(--gold)"><use href="#i-plus"/></svg>
+    </button>
+
     <div class="section-title"><h2>محتاج تشتري</h2><span class="pill" id="low-count">0</span></div>
     <div class="list" id="home-low"></div>
 
@@ -364,6 +372,9 @@ function renderHome(){
   document.getElementById('m-stock').innerHTML = fmt(stockValue()) + ' <small>ج.م</small>';
   document.getElementById('m-debt').innerHTML  = fmt(debtsTotal()) + ' <small>ج.م</small>';
   document.getElementById('m-sales').innerHTML = fmt(monthSales().reduce((a,s)=>a+n(s.total),0)) + ' <small>ج.م</small>';
+
+  const first = document.getElementById('first-run');
+  if(first) first.classList.toggle('hidden', DB.items.length > 0);
 
   const low = lowItems();
   document.getElementById('low-count').textContent = low.length;
