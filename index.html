@@ -210,6 +210,9 @@ h1,h2,h3{margin:0;font-weight:800}
 
 /* ===== misc ===== */
 .note{font-size:14px;color:#7C7268;line-height:1.6}
+.backup-warn{margin:14px 0;padding:12px 14px;border-radius:14px;background:#FFF4E5;border:1px solid #F0C88A;cursor:pointer}
+.backup-warn .bw-t{font-weight:700;color:#8A5A12;font-size:15px;margin-bottom:2px}
+.backup-warn .bw-sub{font-size:13px;color:#8A5A12;line-height:1.5}
 .divider{height:1px;background:var(--line);margin:18px 0}
 .stat-line{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #241F1B;font-size:17px}
 .stat-line:last-child{border-bottom:0}
@@ -245,6 +248,11 @@ details.extra .inner{padding-top:14px}
       <div class="money gold hero-cash"><div class="lbl">كاش الخزنة</div><div class="val" id="m-cash">0 <small>ج.م</small></div></div>
       <div class="money"><div class="lbl">قيمة المخزون</div><div class="val" id="m-stock">0 <small>ج.م</small></div></div>
       <div class="money warn"><div class="lbl">اللي ليه عند الناس</div><div class="val" id="m-debt">0 <small>ج.م</small></div></div>
+    </div>
+
+    <div class="backup-warn hidden" id="backup-warn" data-nav="s-backup">
+      <div class="bw-t">خد نسخة احتياطية</div>
+      <div class="bw-sub"></div>
     </div>
 
     <div class="empty-cta hidden" id="home-empty">
@@ -299,10 +307,13 @@ details.extra .inner{padding-top:14px}
   <!-- ===== BACKUP ===== -->
   <section class="screen hidden" id="s-backup">
     <div class="section-title"><h2>نسخة احتياطية</h2></div>
-    <div class="note" style="margin-bottom:14px">بياناتك محفوظة على جهازك انت بس. احفظ نسخة كل فترة، ولو غيّرت الموبايل استرجعها من الملف.</div>
-    <button class="btn primary" id="btn-export">احفظ نسخة</button>
+    <div class="note" style="margin-bottom:14px">بياناتك محفوظة على جهازك انت بس — مفيش سيرفر ولا حساب. لو مسحت بيانات المتصفح أو غيّرت الموبايل، البيانات بتضيع، فالنسخة دي هي أمانك.</div>
+    <button class="btn primary" id="btn-export">نسخة احتياطية (ملف)</button>
     <div style="height:10px"></div>
-    <button class="btn" id="btn-import">استرجع من نسخة</button>
+    <button class="btn" id="btn-import">استرجاع من ملف</button>
+    <div style="height:10px"></div>
+    <button class="btn" id="btn-restore-snap">استرجاع آخر نسخة تلقائية</button>
+    <div class="note" style="margin-top:10px">نسخة تلقائية بتتحفظ مع كل تعديل، وبتسترجع آخر حالة قبل آخر تعديل.</div>
     <input type="file" id="import-file" accept="application/json,.json" class="hidden">
     <div class="divider"></div>
     <div class="stat-line"><span class="k">آخر نسخة</span><span class="v" id="last-backup">لسه مفيش</span></div>
@@ -347,6 +358,7 @@ details.extra .inner{padding-top:14px}
    كيان — إدارة براند عطور. كل البيانات على الجهاز (localStorage).
    ============================================================ */
 const KEY = 'kayan_brand_v1';
+const SNAP = 'kayan_brand_snap_v1';
 const DEF = {v:1, items:[], sales:[], debts:[], oils:[], bottles:[], distributors:[], ratios:[], cashAdj:[], opening:0, lastBackup:null};
 
 let DB = load();
@@ -360,7 +372,17 @@ function load(){
   }catch(e){ return structuredClone(DEF); }
 }
 function save(){
-  try{ localStorage.setItem(KEY, JSON.stringify(DB)); }
+  try{
+    const prev = localStorage.getItem(KEY);
+    if(prev){
+      try{
+        const parsed = JSON.parse(prev);
+        localStorage.setItem(SNAP, JSON.stringify({at:new Date().toISOString(), data:parsed}));
+      }catch(_){}
+    }
+    localStorage.setItem(KEY, JSON.stringify(DB));
+    renderBackupWarn();
+  }
   catch(e){ toast('مساحة التخزين اتملت'); }
 }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -427,7 +449,7 @@ function setScreen(id){
   renderAll();
 }
 function renderAll(){
-  renderHome(); renderItems(); renderDebts(); renderOils(); renderBackupStats(); renderBottles(); renderDist();
+  renderHome(); renderItems(); renderDebts(); renderOils(); renderBackupStats(); renderBottles(); renderDist(); renderBackupWarn();
 }
 
 /* ---------- الرئيسية ---------- */
@@ -547,6 +569,23 @@ function renderDist(){
 }
 
 /* ---------- نسخة ---------- */
+function backupStaleDays(){
+  if(!DB.lastBackup) return null;
+  return Math.floor((Date.now() - new Date(DB.lastBackup).getTime())/86400000);
+}
+function renderBackupWarn(){
+  const el = document.getElementById('backup-warn');
+  if(!el) return;
+  const days = backupStaleDays();
+  const many = (DB.items||[]).length > 10;
+  const stale = DB.lastBackup ? days >= 7 : true;
+  const show = many && stale;
+  el.classList.toggle('hidden', !show);
+  if(show){
+    const sub = el.querySelector('.bw-sub');
+    if(sub) sub.textContent = (DB.lastBackup ? 'بقالك ' + days + ' يوم من غير نسخة' : 'لسه معملتش نسخة احتياطية') + ' — دوس هنا واحفظ ملف';
+  }
+}
 function renderBackupStats(){
   document.getElementById('b-items').textContent = DB.items.length;
   document.getElementById('b-sales').textContent = DB.sales.length;
@@ -1146,6 +1185,19 @@ $('btn-add-oil').onclick = () => flowOil(null);
 $('btn-add-bottle').onclick = () => flowBottle(null);
 $('btn-add-dist').onclick = () => flowDist(null);
 $('btn-export').onclick = doExport;
+$('btn-restore-snap').onclick = () => {
+  try{
+    const raw = localStorage.getItem(SNAP);
+    if(!raw) return toast('مفيش نسخة تلقائية لسه');
+    const snap = JSON.parse(raw);
+    const d = snap && snap.data ? snap.data : snap;
+    if(!d || !Array.isArray(d.items)) throw new Error('bad');
+    const when = snap && snap.at ? new Date(snap.at).toLocaleString('ar-EG-u-nu-latn',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}) : '';
+    if(!confirm('هيتم استرجاع النسخة التلقائية' + (when ? ' من ' + when : '') + '. البيانات الحالية هتتستبدل. تمام؟')) return;
+    DB = Object.assign(structuredClone(DEF), d);
+    save(); renderAll(); toast('رجعت النسخة التلقائية ✓');
+  }catch(e){ toast('النسخة التلقائية مش صالحة'); }
+};
 $('btn-import').onclick = () => $('import-file').click();
 $('import-file').addEventListener('change', e => { if(e.target.files[0]) doImport(e.target.files[0]); e.target.value=''; });
 $('btn-wipe').onclick = () => {
